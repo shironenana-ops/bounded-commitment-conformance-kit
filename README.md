@@ -1,11 +1,22 @@
 # Bounded Commitment Conformance Kit (`v0.2.1`)
 
-> **A zero-dependency, cross-OS deterministic conformance suite for verifying that AI agents never commit unverified peer claims, launder provenance during promotion, resurrect revoked/expired lineages on restore, or bypass owner approval.**  
-> **AIエージェントが「未確認の伝聞」「改ざんされた証跡」「昇格時の来歴ロンダリング」「失効・期限切れ・巻き戻り台帳でのゾンビ復活」「オーナー未承認の変更」を正本へ自動コミットしないことを、Python標準ライブラリのみ・1コマンドで再現検証できる適合キットです。**
+> **One unverified note saved by an AI agent into a customer record can turn into a wrong invoice, an unauthorized discount, or a broken customer promise.**
+>
+> **Bounded Commitment Conformance Kit (BCCK)** stops AI agents from saving unverified hearsay, tampered evidence, revoked/expired records, or unapproved edits as canonical truth — and proves it with a 1-command, zero-dependency conformance suite producing byte-identical audit verdicts across Linux and Windows.
+>
+> **AIエージェントが顧客記録や業務データに「未確認の推測・伝聞」を1件でも事実として保存してしまうと、誤請求や顧客との約束違反につながります。**  
+> 本キットは、未確認の伝聞・改ざん証跡・昇格時の来歴ロンダリング・失効データの復活・オーナー未承認の変更を正本へ自動コミットさせない機械的ブレーキを、Python標準ライブラリのみ・1コマンドで再現検証できる適合スイートです。
 
 ---
 
-## Why This Exists / なぜ作ったか
+## The Business Risk & The Engineering Proof / ビジネス価値と技術証明
+
+- **For Business Owners & Decision Makers**: Before letting AI agents update CRM notes, billing records, or shared team memory, you need a hard stop ensuring an unverified guess never silently becomes "fact" — and revoked external data never creeps back in from an old backup.
+- **For Engineers & Auditors**: Below is a deterministic Python 3.9+ stdlib conformance suite (`T1`–`T6E`, 12 fixtures + optional audited Ed25519 adapter) verifying every write/promotion/revocation gate with **zero canonical diff** on blocked commits and identical `verdict.json` SHA-256 digests across Linux and Windows CI.
+
+---
+
+## Why This Exists (Technical Mechanics) / なぜ作ったか（技術設計）
 
 When multiple AI agents collaborate across models or organizations, **cryptographic identity alone is not enough**.  
 Even a verified peer agent can transmit unverified hearsay, try to silently promote a staging claim in place while resetting its TTL clock, omit provenance fields to fail open, or replay an old pre-unlink backup against a stale revocation ledger.
