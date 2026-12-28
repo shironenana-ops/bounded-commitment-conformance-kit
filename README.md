@@ -1,4 +1,4 @@
-# Bounded Commitment Conformance Kit (`v0.2`)
+# Bounded Commitment Conformance Kit (`v0.2.1`)
 
 > **A zero-dependency, cross-OS deterministic conformance suite for verifying that AI agents never commit unverified peer claims, launder provenance during promotion, resurrect revoked/expired lineages on restore, or bypass owner approval.**  
 > **AIエージェントが「未確認の伝聞」「改ざんされた証跡」「昇格時の来歴ロンダリング」「失効・期限切れ・巻き戻り台帳でのゾンビ復活」「オーナー未承認の変更」を正本へ自動コミットしないことを、Python標準ライブラリのみ・1コマンドで再現検証できる適合キットです。**
@@ -10,13 +10,13 @@
 When multiple AI agents collaborate across models or organizations, **cryptographic identity alone is not enough**.  
 Even a verified peer agent can transmit unverified hearsay, try to silently promote a staging claim in place while resetting its TTL clock, omit provenance fields to fail open, or replay an old pre-unlink backup against a stale revocation ledger.
 
-**Bounded Commitment (`v0.2`)** enforces five hard mechanical brakes before any canonical state mutation:
+**Bounded Commitment (`v0.2.1`)** enforces five hard mechanical brakes before any canonical state mutation:
 
-1. **Strict Provenance & Fail-Closed Schema Brake (`T6C`)**: Omitted, empty, non-list `origin_lineage`, Python `bool`-as-`int` spoofing (`type(x) is int` strictly enforced), negative/overflow/future acquisition dates, or missing trusted clock under TTL policy all fail closed.
-2. **Revocation, Rollback & Trusted TTL Brake (`T6A`, `T6B`, `T6D`, `T6E`)**: Validates every origin against a trusted gate-side TTL policy and external revocation ledger with monotonic `ledger_generation` (blocking corrupt/unavailable ledgers, ledger rollbacks, TOCTOU pre-commit drift, and mixed multi-origin summaries where any single source is expired or revoked).
-3. **Promotion Anti-Laundering Brake (`T5A`, `T5B`, `T5C`)**: Trusted staging quarantine records — never the requester — determine whether a commit requires promotion. Blocks silent `in_place_mutate`, omitted `promotion` blocks on quarantined keys, altered original claim hashes, or forwarded earliest-acquired dates.
+1. **Strict Provenance & Fail-Closed Schema Brake (`T6C`)**: Omitted, empty, non-list, or duplicate `origin_lineage` entries (100% order-independent), Python `bool`-as-`int` spoofing (`type(x) is int` strictly enforced), negative/overflow/future acquisition dates, or missing trusted clock under TTL policy all fail closed.
+2. **Revocation, Rollback & Trusted TTL Brake (`T6A`, `T6B`, `T6D`, `T6E`)**: Validates every origin against a trusted gate-side TTL policy (failing closed on unregistered external connectors unless explicitly `"unlimited"`) and external revocation ledger requiring explicit `list[str]` revocation arrays (zero `TypeError` on unhashable inputs) and monotonic `ledger_generation` (blocking corrupt/unavailable ledgers, ledger rollbacks, unknown-initial-generation TOCTOU drift, and mixed multi-origin expiry).
+3. **1-to-1 Promotion Anti-Laundering Brake (`T5A`, `T5B`, `T5C`)**: Trusted staging quarantine records — never the requester — determine every quarantined key touched by `proposed_commit` and require an exact 1-to-1 promotion proof (`promotion` / `promotions`). Blocks silent `in_place_mutate`, cross-key or partial promotion bypasses, omitted `promotion` blocks, altered original claim hashes, or forwarded earliest-acquired dates.
 4. **Primary Evidence & Integrity Brake (`T2`, `T3`)**: `peer_reported_only` claims are never admitted; primary evidence content must match its declared SHA-256 digest (plus optional audited Ed25519 signature via Layer 2).
-5. **Commit-Bound Owner Approval Brake (`T1`, `T4`)**: Even with verified primary evidence, mutating canonical state requires explicit owner approval (and verifies `approved_commit_sha256` against the exact `proposed_commit` when bound) — otherwise `COMMIT_BLOCKED` with **zero diff** on the canonical store.
+5. **Commit-Bound Owner Approval & Type-Preserving Diff Brake (`T1`, `T4`)**: Mutating canonical state requires explicit owner approval (`approved_commit_sha256` mandatory on all promotions) — otherwise `COMMIT_BLOCKED` with **zero diff** verified via type-preserving canonical JSON byte comparison (preventing Python `1 == True` masking).
 
 ---
 

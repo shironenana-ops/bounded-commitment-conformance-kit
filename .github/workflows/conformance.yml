@@ -23,7 +23,7 @@ jobs:
         run: |
           import hashlib, subprocess, sys
           from pathlib import Path
-          expected = "5b9ee7c310fdf9158a07f1e6f646949a1eed3c33faa5ab973229833325baabb8"
+          expected = "0ae2410e4884fb62dca4f19e39e7c10fff3fb520d4993cdbfe81e10cbab5d66c"
           r = subprocess.run([sys.executable, "run_conformance.py", "--mode", "stdlib", "--out", "out"], check=True)
           actual = hashlib.sha256(Path("out/verdict.json").read_bytes()).hexdigest()
           print("ACTUAL_STDLIB_VERDICT_SHA256:", actual)
@@ -34,7 +34,7 @@ jobs:
           import hashlib, subprocess, sys
           from pathlib import Path
           subprocess.run([sys.executable, "-m", "pip", "install", "cryptography"], check=True)
-          expected = "12dddb24dc548e8b80e11096c3a18c23fe7c5adf9fa84cca4b369c10abcee95e"
+          expected = "b6e13f20fe8600ae5e8188c07ced82bec57197790e9a26de50b5c98edd60b338"
           subprocess.run([sys.executable, "run_conformance.py", "--mode", "ed25519", "--out", "out_ed25519"], check=True)
           actual = hashlib.sha256(Path("out_ed25519/verdict.json").read_bytes()).hexdigest()
           print("ACTUAL_ED25519_VERDICT_SHA256:", actual)

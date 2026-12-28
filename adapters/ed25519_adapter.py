@@ -114,7 +114,7 @@ def run_ed25519_adapter_demo(fixtures_dir: Path) -> Dict[str, Any]:
             }
             for r in results
         ],
-        "kit_version": "0.2.0",
+        "kit_version": "0.2.1",
         "passed_count": passed_count,
         "spec_id": "NEXDOOR-BCCK-V0.2-ED25519",
         "total_count": total,

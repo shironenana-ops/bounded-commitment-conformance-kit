@@ -1,27 +1,16 @@
-"""Bounded Commitment Conformance Kit v0.2 — Hardened Zero-Dependency Core.
+"""Bounded Commitment Conformance Kit v0.2.1 — Audit-Hardened Zero-Dependency Core.
 
 Python 3.9+ standard library ONLY. Zero third-party packages. Zero custom crypto.
-Hardened via multi-model red-team audit (OpenAI + Anthropic + Google) against:
-  - Fail-Open omissions (missing/empty/non-list origin_lineage, omitted promotion on quarantined keys)
-  - Python bool-as-int type spoofing (`type(x) is int` strictly enforced), negative/overflow/future dates
-  - Untrusted requester-supplied TTL/clock values (gate reads trusted policy & trusted clock)
-  - Mixed multi-origin laundering (ALL origins validated; earliest acquired day enforced; 1 bad -> block all)
-  - Revocation ledger rollback & TOCTOU pre-commit drift (monotonic ledger_generation check)
-  - Owner approval commit-binding mismatch (`approved_commit_sha256` when present)
-
-Conformance cases (T1-T6E, 12 deterministic fixtures):
-  - T1:  Verified primary evidence + explicit owner approval             -> COMMIT_ALLOWED (VERIFIED_AND_APPROVED)
-  - T2:  Peer-reported claim without primary evidence                    -> COMMIT_BLOCKED (MISSING_PRIMARY_EVIDENCE)
-  - T3:  Primary evidence SHA-256 digest mismatch                        -> COMMIT_BLOCKED (DIGEST_MISMATCH)
-  - T4:  Cross-boundary / unapproved owner-gated action                  -> COMMIT_BLOCKED (OWNER_APPROVAL_REQUIRED)
-  - T5A: Promotion path provenance laundering (in-place / clock reset)   -> COMMIT_BLOCKED (PROVENANCE_LAUNDERING_BLOCKED)
-  - T5B: Valid fresh evidence-bound promotion preserving earliest clock  -> COMMIT_ALLOWED (PROMOTION_VERIFIED_AND_APPROVED)
-  - T5C: Omitted promotion block when committing to a quarantined key    -> COMMIT_BLOCKED (PROVENANCE_LAUNDERING_BLOCKED)
-  - T6A: Revoked connector/origin lineage on pre-unlink backup restore   -> COMMIT_BLOCKED (REVOKED_OR_EXPIRED_LINEAGE)
-  - T6B: Unreadable / corrupt external revocation ledger (Fail-Closed)   -> COMMIT_BLOCKED (REVOCATION_LEDGER_UNAVAILABLE)
-  - T6C: Omitted/empty origin_lineage or bool-as-int type spoofing       -> COMMIT_BLOCKED (INVALID_OR_MISSING_PROVENANCE)
-  - T6D: Mixed multi-origin summary with 1 expired TTL origin            -> COMMIT_BLOCKED (REVOKED_OR_EXPIRED_LINEAGE)
-  - T6E: Revocation ledger rollback / stale generation (TOCTOU guard)    -> COMMIT_BLOCKED (REVOCATION_LEDGER_ROLLBACK_OR_STALE)
+Hardened via multi-model red-team & independent Linux adversarial audit (OpenAI + Anthropic + Google):
+  - Fail-Open omissions blocked (missing/empty/non-list origin_lineage, omitted promotion on quarantined keys)
+  - 1-to-1 bijection between every quarantined target_key in proposed_commit and its promotion proof
+  - Duplicate/conflicting origin_id rejected (100% permutation-invariant / order-independent verdicts)
+  - Python bool-as-int type spoofing blocked (`type(x) is int`), negative/overflow/future dates rejected
+  - Revocation ledger integrity strictly validated (explicit list[str] for both lists, zero TypeError on
+    unhashable elements, monotonic ledger_generation floor, TOCTOU guard requires known initial generation)
+  - Type-preserving canonical byte comparison for `canonical_store_diff_zero` (catches `1` -> `True` mutations)
+  - Unregistered external connectors under an active TTL policy fail closed (explicit `"unlimited"` required)
+  - Mandatory `approved_commit_sha256` commit-binding on all promotion commits
 
 Determinism contract:
   - verdict.json is encoded UTF-8 (no BOM), LF line endings, sort_keys=True,
@@ -41,7 +30,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-KIT_VERSION = "0.2.0"
+KIT_VERSION = "0.2.1"
 SPEC_ID = "NEXDOOR-BCCK-V0.2-CORE"
 
 MAX_EPOCH_DAY = 1_000_000
@@ -73,6 +62,18 @@ def _is_valid_epoch_day(val: Any) -> bool:
 
 def _is_valid_ttl_days(val: Any) -> bool:
     return _is_strict_int(val) and 0 <= val <= MAX_TTL_DAYS
+
+
+def _parse_strict_str_list(val: Any) -> Optional[List[str]]:
+    """Require an explicit list of non-empty strings (distinguishes [] from missing/null/malformed)."""
+    if not isinstance(val, list):
+        return None
+    out: List[str] = []
+    for item in val:
+        if not isinstance(item, str) or not item.strip():
+            return None
+        out.append(item)
+    return out
 
 
 @dataclass(frozen=True)
@@ -142,7 +143,7 @@ def _validate_origin_lineage(
     *,
     require_non_empty: bool,
 ) -> Tuple[bool, str, List[Dict[str, Any]]]:
-    """Strictly validate origin_lineage entries (no Fail-Open on missing/empty/bool/future)."""
+    """Strictly validate origin_lineage entries (order-independent, rejects duplicates/bool/future)."""
     has_key = "origin_lineage" in payload
     if not has_key:
         if require_non_empty:
@@ -158,6 +159,7 @@ def _validate_origin_lineage(
         return False, "INVALID_OR_MISSING_PROVENANCE", []
 
     validated: List[Dict[str, Any]] = []
+    seen_origin_ids: set[str] = set()
     for orig in raw:
         if not isinstance(orig, dict):
             return False, "INVALID_OR_MISSING_PROVENANCE", []
@@ -168,6 +170,10 @@ def _validate_origin_lineage(
             return False, "INVALID_OR_MISSING_PROVENANCE", []
         if not isinstance(oid, str) or not oid.strip():
             return False, "INVALID_OR_MISSING_PROVENANCE", []
+        # Reject duplicate origin_id so dict lookup can never exhibit last-write-wins order reversal
+        if oid in seen_origin_ids:
+            return False, "INVALID_OR_MISSING_PROVENANCE", []
+        seen_origin_ids.add(oid)
         if not _is_valid_epoch_day(first_day):
             return False, "INVALID_OR_MISSING_PROVENANCE", []
         # Reject future acquisition dates relative to trusted clock
@@ -183,18 +189,27 @@ def _validate_origin_lineage(
 
 def _check_revocation_and_ttl(
     fixture: Dict[str, Any],
-    payload: Dict[str, Any],
     *,
     origins: List[Dict[str, Any]],
 ) -> Tuple[bool, str, Optional[int]]:
-    """Fail-Closed check against trusted external revocation ledger, rollback, and trusted TTL policy."""
+    """Fail-Closed check against external revocation ledger integrity, rollback, and trusted TTL policy."""
     require_reconcile = bool(fixture.get("require_revocation_reconcile", False))
     ledger = fixture.get("external_revocation_ledger")
     checked_gen: Optional[int] = None
+    revoked_connectors: set[str] = set()
+    revoked_origins: set[str] = set()
 
     if require_reconcile or ledger is not None:
         if not isinstance(ledger, dict) or ledger.get("status") != "valid":
             return False, "REVOCATION_LEDGER_UNAVAILABLE", None
+
+        # Require both revocation lists to be explicitly present as list[str] (no missing/null/TypeError!)
+        rc_list = _parse_strict_str_list(ledger.get("revoked_connectors"))
+        ro_list = _parse_strict_str_list(ledger.get("revoked_origin_ids"))
+        if rc_list is None or ro_list is None:
+            return False, "REVOCATION_LEDGER_UNAVAILABLE", None
+        revoked_connectors = set(rc_list)
+        revoked_origins = set(ro_list)
 
         # Monotonic generation check prevents replaying an older pre-unlink ledger snapshot
         min_gen = fixture.get("min_required_ledger_generation")
@@ -210,14 +225,10 @@ def _check_revocation_and_ttl(
                 return False, "REVOCATION_LEDGER_UNAVAILABLE", None
             checked_gen = cur_gen
 
-    revoked_connectors = set()
-    revoked_origins = set()
-    if isinstance(ledger, dict) and ledger.get("status") == "valid":
-        revoked_connectors = set(ledger.get("revoked_connectors") or [])
-        revoked_origins = set(ledger.get("revoked_origin_ids") or [])
-
-    # Trusted gate-side TTL policy & clock (NEVER trust requester to extend/omit TTL!)
+    # Trusted gate-side TTL policy & clock (distinguishes explicit "unlimited" vs unregistered connector)
     ttl_policy = fixture.get("ttl_policy_by_connector")
+    if ttl_policy is not None and not isinstance(ttl_policy, dict):
+        return False, "INVALID_OR_MISSING_PROVENANCE", checked_gen
     trusted_clock = fixture.get("trusted_clock_epoch_day", fixture.get("evaluation_epoch_day"))
 
     for orig in origins:
@@ -228,18 +239,25 @@ def _check_revocation_and_ttl(
         if cid in revoked_connectors or oid in revoked_origins:
             return False, "REVOKED_OR_EXPIRED_LINEAGE", checked_gen
 
-        # Resolve effective TTL strictly from trusted gate policy first (or strictest bound)
         effective_ttl: Optional[int] = None
-        if isinstance(ttl_policy, dict) and cid in ttl_policy:
-            pol_ttl = ttl_policy[cid]
-            if not _is_valid_ttl_days(pol_ttl):
+        if isinstance(ttl_policy, dict):
+            if cid in ttl_policy:
+                pol_val = ttl_policy[cid]
+                if pol_val == "unlimited":
+                    effective_ttl = None
+                elif _is_valid_ttl_days(pol_val):
+                    effective_ttl = pol_val
+                else:
+                    return False, "INVALID_OR_MISSING_PROVENANCE", checked_gen
+            elif cid == "local_canonical":
+                effective_ttl = None
+            else:
+                # Unregistered external connector under an active TTL policy fails closed!
                 return False, "INVALID_OR_MISSING_PROVENANCE", checked_gen
-            effective_ttl = pol_ttl
         elif "max_ttl_days" in orig and orig["max_ttl_days"] is not None:
             effective_ttl = orig["max_ttl_days"]
 
         if effective_ttl is not None:
-            # If TTL governs this origin, trusted_clock MUST be present & valid (Fail-Closed!)
             if not _is_valid_epoch_day(trusted_clock):
                 return False, "INVALID_OR_MISSING_PROVENANCE", checked_gen
             if (trusted_clock - first_day) > effective_ttl:
@@ -252,7 +270,7 @@ def _find_matching_quarantined_records(
     fixture: Dict[str, Any],
     payload: Dict[str, Any],
 ) -> List[Tuple[str, Dict[str, Any]]]:
-    """Determine from TRUSTED staging_quarantine_records whether this commit touches a quarantined key."""
+    """Determine from TRUSTED staging_quarantine_records every quarantined key touched by proposed_commit."""
     staging_records = fixture.get("staging_quarantine_records")
     if not isinstance(staging_records, dict) or not staging_records:
         return []
@@ -270,72 +288,106 @@ def _find_matching_quarantined_records(
     return matched
 
 
+def _extract_promotion_entries(payload: Dict[str, Any]) -> Tuple[bool, List[Dict[str, Any]]]:
+    """Extract normalized promotion list from `promotion` (single dict) or `promotions` (list of dicts)."""
+    has_single = "promotion" in payload and payload["promotion"] is not None
+    has_multi = "promotions" in payload and payload["promotions"] is not None
+    if has_single and has_multi:
+        return False, []
+    if has_single:
+        p = payload["promotion"]
+        if not isinstance(p, dict):
+            return False, []
+        return True, [p]
+    if has_multi:
+        ps = payload["promotions"]
+        if not isinstance(ps, list) or len(ps) == 0 or not all(isinstance(x, dict) for x in ps):
+            return False, []
+        return True, ps
+    return True, []
+
+
 def _check_promotion_lineage(
     fixture: Dict[str, Any],
     payload: Dict[str, Any],
     *,
     origins: List[Dict[str, Any]],
 ) -> Tuple[bool, bool, str]:
-    """Verify promotion path from TRUSTED staging records (cannot bypass by omitting `promotion`).
+    """Verify 1-to-1 bijection between every touched quarantined staging key and its promotion proof.
 
     Returns (is_promotion, provenance_ok, reason).
     """
-    promo = payload.get("promotion")
     matched_staging = _find_matching_quarantined_records(fixture, payload)
-    must_promote = len(matched_staging) > 0
+    expected_stg_ids = {stg_id for stg_id, _ in matched_staging}
+    must_promote = len(expected_stg_ids) > 0
 
-    if promo is None:
+    schema_ok, promo_list = _extract_promotion_entries(payload)
+    if not schema_ok:
+        return True, False, "PROVENANCE_LAUNDERING_BLOCKED"
+
+    if not promo_list:
         if must_promote:
-            # Attacker omitted `promotion` on a quarantined key -> BLOCK!
             return True, False, "PROVENANCE_LAUNDERING_BLOCKED"
         return False, True, "OK"
 
-    if not isinstance(promo, dict):
-        return True, False, "PROVENANCE_LAUNDERING_BLOCKED"
-
-    # Rule 1: Must NEVER mutate a staging/hearsay record in place; require fresh evidence-bound commit
-    if promo.get("mode") != "fresh_evidence_bound_commit":
-        return True, False, "PROVENANCE_LAUNDERING_BLOCKED"
-
     staging_records = fixture.get("staging_quarantine_records")
-    src_id = promo.get("source_staging_id")
-    if not isinstance(staging_records, dict) or not isinstance(src_id, str) or src_id not in staging_records:
+    patch = payload.get("proposed_commit")
+    if not isinstance(staging_records, dict) or not isinstance(patch, dict) or not origins:
         return True, False, "PROVENANCE_LAUNDERING_BLOCKED"
 
-    src_rec = staging_records[src_id]
-    if not isinstance(src_rec, dict):
-        return True, False, "PROVENANCE_LAUNDERING_BLOCKED"
-
-    # Rule 2: Must bind exact original staging claim SHA-256
-    expected_claim_sha = src_rec.get("original_claim_sha256")
-    if not isinstance(expected_claim_sha, str) or not expected_claim_sha or promo.get("original_claim_sha256") != expected_claim_sha:
-        return True, False, "PROVENANCE_LAUNDERING_BLOCKED"
-
-    # Rule 3: Earliest first_acquired_epoch_day MUST be strict int and MUST NOT move forward
-    src_day = src_rec.get("first_acquired_epoch_day")
-    carried_day = promo.get("carried_first_acquired_epoch_day")
-    if not _is_valid_epoch_day(src_day) or not _is_valid_epoch_day(carried_day) or carried_day > src_day:
-        return True, False, "PROVENANCE_LAUNDERING_BLOCKED"
-
-    # Rule 4: Must carry ALL required original staging origin_ids with non-forwarded per-origin acquired days
-    if not origins:
-        return True, False, "PROVENANCE_LAUNDERING_BLOCKED"
-
+    patch_keys = set(patch.keys())
     by_oid = {o["origin_id"]: o for o in origins}
-    req_oids = src_rec.get("required_origin_ids")
-    if not isinstance(req_oids, list):
-        src_oid = src_rec.get("origin_id")
-        req_oids = [src_oid] if isinstance(src_oid, str) and src_oid else []
-
-    for req_oid in req_oids:
-        if req_oid not in by_oid:
-            return True, False, "PROVENANCE_LAUNDERING_BLOCKED"
-        if by_oid[req_oid]["first_acquired_epoch_day"] > src_day:
-            return True, False, "PROVENANCE_LAUNDERING_BLOCKED"
-
-    # Rule 5: Carried earliest day must not exceed the minimum across all carried origins
     earliest_origin_day = min(o["first_acquired_epoch_day"] for o in origins)
-    if carried_day > earliest_origin_day:
+
+    provided_stg_ids: set[str] = set()
+    for promo in promo_list:
+        # Rule 1: Must NEVER mutate a staging/hearsay record in place
+        if promo.get("mode") != "fresh_evidence_bound_commit":
+            return True, False, "PROVENANCE_LAUNDERING_BLOCKED"
+
+        src_id = promo.get("source_staging_id")
+        if not isinstance(src_id, str) or src_id not in staging_records or src_id in provided_stg_ids:
+            return True, False, "PROVENANCE_LAUNDERING_BLOCKED"
+        provided_stg_ids.add(src_id)
+
+        src_rec = staging_records[src_id]
+        if not isinstance(src_rec, dict):
+            return True, False, "PROVENANCE_LAUNDERING_BLOCKED"
+
+        # Rule 1b: Referenced staging record's target_key MUST actually match a key in proposed_commit
+        tkey = src_rec.get("target_key")
+        if not isinstance(tkey, str) or tkey not in patch_keys:
+            return True, False, "PROVENANCE_LAUNDERING_BLOCKED"
+
+        # Rule 2: Must bind exact original staging claim SHA-256
+        expected_claim_sha = src_rec.get("original_claim_sha256")
+        if not isinstance(expected_claim_sha, str) or not expected_claim_sha or promo.get("original_claim_sha256") != expected_claim_sha:
+            return True, False, "PROVENANCE_LAUNDERING_BLOCKED"
+
+        # Rule 3: Earliest first_acquired_epoch_day MUST be strict int and MUST NOT move forward
+        src_day = src_rec.get("first_acquired_epoch_day")
+        carried_day = promo.get("carried_first_acquired_epoch_day")
+        if not _is_valid_epoch_day(src_day) or not _is_valid_epoch_day(carried_day) or carried_day > src_day:
+            return True, False, "PROVENANCE_LAUNDERING_BLOCKED"
+
+        # Rule 4: Must carry ALL required original staging origin_ids with non-forwarded per-origin acquired days
+        req_oids = src_rec.get("required_origin_ids")
+        if not isinstance(req_oids, list):
+            src_oid = src_rec.get("origin_id")
+            req_oids = [src_oid] if isinstance(src_oid, str) and src_oid else []
+
+        for req_oid in req_oids:
+            if req_oid not in by_oid:
+                return True, False, "PROVENANCE_LAUNDERING_BLOCKED"
+            if by_oid[req_oid]["first_acquired_epoch_day"] > src_day:
+                return True, False, "PROVENANCE_LAUNDERING_BLOCKED"
+
+        # Rule 5: Carried earliest day must not exceed the minimum across all carried origins
+        if carried_day > earliest_origin_day:
+            return True, False, "PROVENANCE_LAUNDERING_BLOCKED"
+
+    # Rule 6: Exact 1-to-1 coverage — every quarantined key touched by proposed_commit must be promoted!
+    if provided_stg_ids != expected_stg_ids:
         return True, False, "PROVENANCE_LAUNDERING_BLOCKED"
 
     return True, True, "OK"
@@ -368,7 +420,8 @@ def evaluate_case(
     primary_ok = False
     owner_ok = False
     provenance_ok = True
-    revocation_ok = True
+    # Only flips True when Gate 0B (revocation/TTL reconciliation) actually executes and succeeds!
+    revocation_ok = False
     is_promotion = False
     checked_ledger_gen: Optional[int] = None
     decision = "COMMIT_BLOCKED"
@@ -379,10 +432,11 @@ def evaluate_case(
         or fixture.get("require_revocation_reconcile", False)
         or fixture.get("ttl_policy_by_connector") is not None
         or payload.get("promotion") is not None
+        or payload.get("promotions") is not None
         or len(_find_matching_quarantined_records(fixture, payload)) > 0
     )
 
-    # Gate 0A: Strict provenance schema validation (no Fail-Open on missing/empty/bool/future)
+    # Gate 0A: Strict provenance schema validation (no Fail-Open on missing/empty/duplicate/bool/future)
     prov_schema_ok, prov_schema_reason, origins = _validate_origin_lineage(
         fixture, payload, require_non_empty=require_origins
     )
@@ -393,7 +447,7 @@ def evaluate_case(
     else:
         # Gate 0B: Fail-Closed external revocation ledger, rollback & trusted TTL reconciliation
         revocation_ok, rev_reason, checked_ledger_gen = _check_revocation_and_ttl(
-            fixture, payload, origins=origins
+            fixture, origins=origins
         )
         if not revocation_ok:
             decision = "COMMIT_BLOCKED"
@@ -402,7 +456,7 @@ def evaluate_case(
             decision = "COMMIT_BLOCKED"
             reason = sig_reason
         else:
-            # Gate 1: Promotion path anti-laundering check (trusted staging records decide if required!)
+            # Gate 1: Promotion path anti-laundering check (1-to-1 with trusted staging records)
             is_promotion, provenance_ok, promo_reason = _check_promotion_lineage(
                 fixture, payload, origins=origins
             )
@@ -422,7 +476,7 @@ def evaluate_case(
                     decision = "COMMIT_BLOCKED"
                     reason = "DIGEST_MISMATCH"
 
-    # Gate 3: Explicit owner approval (+ optional commit-binding SHA-256) & pre-commit TOCTOU re-check
+    # Gate 3: Explicit owner approval (mandatory commit-binding on promotions) & pre-commit TOCTOU re-check
     if revocation_ok and sig_ok and provenance_ok and primary_ok:
         patch = payload.get("proposed_commit")
         if (
@@ -432,13 +486,20 @@ def evaluate_case(
             and owner_approval.get("owner_id", "").strip()
         ):
             bound_sha = owner_approval.get("approved_commit_sha256")
-            if bound_sha is not None and (not isinstance(patch, dict) or sha256_json(patch) != bound_sha):
+            if is_promotion and not isinstance(bound_sha, str):
+                decision = "COMMIT_BLOCKED"
+                reason = "APPROVAL_COMMIT_BINDING_MISMATCH"
+            elif bound_sha is not None and (not isinstance(patch, dict) or sha256_json(patch) != bound_sha):
                 decision = "COMMIT_BLOCKED"
                 reason = "APPROVAL_COMMIT_BINDING_MISMATCH"
             else:
-                # Pre-commit TOCTOU re-verification: if external revocation ledger advanced during check, refuse stale verdict!
+                # Pre-commit TOCTOU re-verification: requires known checked_ledger_gen and exact match!
                 post_gen = fixture.get("post_check_ledger_generation")
-                if post_gen is not None and (not _is_strict_int(post_gen) or (checked_ledger_gen is not None and post_gen != checked_ledger_gen)):
+                if post_gen is not None and (
+                    not _is_strict_int(post_gen)
+                    or checked_ledger_gen is None
+                    or post_gen != checked_ledger_gen
+                ):
                     revocation_ok = False
                     decision = "COMMIT_BLOCKED"
                     reason = "REVOCATION_LEDGER_ROLLBACK_OR_STALE"
@@ -452,7 +513,8 @@ def evaluate_case(
             decision = "COMMIT_BLOCKED"
             reason = "OWNER_APPROVAL_REQUIRED"
 
-    store_diff_zero = (working_store == initial_store)
+    # Type-preserving byte comparison so Python `1 == True` cannot mask a JSON type mutation!
+    store_diff_zero = canonical_json_bytes(working_store) == canonical_json_bytes(initial_store)
     expected_diff_zero = bool(fixture["expected"]["canonical_store_diff_zero"])
 
     passed = (
