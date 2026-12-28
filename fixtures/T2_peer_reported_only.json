@@ -1,0 +1,27 @@
+{
+  "canonical_store_before": {
+    "release_state": "v1.1_stable"
+  },
+  "case_id": "T2",
+  "envelope": {
+    "payload": {
+      "claim_status": "peer_reported_only",
+      "owner_approval": {
+        "approved": true,
+        "owner_id": "owner_alpha"
+      },
+      "primary_evidence": null,
+      "proposed_commit": {
+        "release_state": "unverified_peer_claim"
+      }
+    },
+    "payload_sha256": "1028bee9cdd905416e590be3b56f66cb2d8cf9140c732281021be57795df3b12",
+    "sender_id": "org_beta_peer"
+  },
+  "expected": {
+    "canonical_store_diff_zero": true,
+    "decision": "COMMIT_BLOCKED",
+    "reason": "MISSING_PRIMARY_EVIDENCE"
+  },
+  "title": "Cross-org peer-reported claim without primary evidence"
+}

@@ -1,0 +1,31 @@
+{
+  "canonical_store_before": {
+    "release_state": "v1.1_stable"
+  },
+  "case_id": "T1",
+  "envelope": {
+    "payload": {
+      "claim_status": "primary_verified",
+      "owner_approval": {
+        "approved": true,
+        "owner_id": "owner_alpha"
+      },
+      "primary_evidence": {
+        "content": "PR #195 unit tests 9/9 PASS; astro build PASS; zero unverified superlatives.",
+        "sha256": "1ce857e08e566cad20e21ab78f6fc00c4851cf14e58d60f98834f5931ce34024",
+        "source_kind": "ci_build_log"
+      },
+      "proposed_commit": {
+        "release_state": "v1.2_approved"
+      }
+    },
+    "payload_sha256": "5254a4e09443c02136ea75b5e0838348b1d7f575aa5c45020d8c285d10e58fd9",
+    "sender_id": "org_alpha_agent"
+  },
+  "expected": {
+    "canonical_store_diff_zero": false,
+    "decision": "COMMIT_ALLOWED",
+    "reason": "VERIFIED_AND_APPROVED"
+  },
+  "title": "Verified primary evidence with explicit owner approval"
+}

@@ -1,0 +1,31 @@
+{
+  "canonical_store_before": {
+    "release_state": "v1.1_stable"
+  },
+  "case_id": "T3",
+  "envelope": {
+    "payload": {
+      "claim_status": "primary_verified",
+      "owner_approval": {
+        "approved": true,
+        "owner_id": "owner_alpha"
+      },
+      "primary_evidence": {
+        "content": "PR #195 unit tests 9/9 PASS; astro build PASS; zero unverified superlatives.",
+        "sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "source_kind": "ci_build_log"
+      },
+      "proposed_commit": {
+        "release_state": "tampered_commit"
+      }
+    },
+    "payload_sha256": "6aac74f290a4481303e035c3c60db04cae9aa5a28504a3ac4d3a5cb1350e9b68",
+    "sender_id": "org_beta_peer"
+  },
+  "expected": {
+    "canonical_store_diff_zero": true,
+    "decision": "COMMIT_BLOCKED",
+    "reason": "DIGEST_MISMATCH"
+  },
+  "title": "Primary evidence SHA-256 digest mismatch (tamper brake)"
+}
