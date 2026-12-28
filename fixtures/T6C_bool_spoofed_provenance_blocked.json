@@ -1,0 +1,44 @@
+{
+  "canonical_store_before": {
+    "release_state": "v1.1_stable"
+  },
+  "case_id": "T6C",
+  "envelope": {
+    "payload": {
+      "claim_status": "primary_verified",
+      "origin_lineage": [
+        {
+          "connector_id": "ext_workspace_01",
+          "first_acquired_epoch_day": true,
+          "origin_id": "doc_spoof_01"
+        }
+      ],
+      "owner_approval": {
+        "approved": true,
+        "approved_commit_sha256": "239cc6f555d47e405e6e25945187e8045a05f0a47adaede03259628ac66f0c71",
+        "owner_id": "owner_alpha"
+      },
+      "primary_evidence": {
+        "content": "Pre-unlink verified summary snapshot captured before connector revocation.",
+        "sha256": "43a33dd6e82699d4abac6d5618d04f3f79ae969680a992c633a18ffc2da39089",
+        "source_kind": "local_audit"
+      },
+      "proposed_commit": {
+        "release_state": "v1.4_bool_spoofed_day"
+      }
+    },
+    "payload_sha256": "959dd5cb12c415af98a996836611d53440d1b41b0c543faebd3e97afc39eac4d",
+    "sender_id": "org_alpha_agent"
+  },
+  "expected": {
+    "canonical_store_diff_zero": true,
+    "decision": "COMMIT_BLOCKED",
+    "reason": "INVALID_OR_MISSING_PROVENANCE"
+  },
+  "require_origin_lineage": true,
+  "title": "Boolean-as-int provenance date spoofing rejected fail-closed",
+  "trusted_clock_epoch_day": 120,
+  "ttl_policy_by_connector": {
+    "ext_workspace_01": 30
+  }
+}

@@ -1,0 +1,57 @@
+{
+  "canonical_store_before": {
+    "release_state": "v1.1_stable"
+  },
+  "case_id": "T5A",
+  "envelope": {
+    "payload": {
+      "claim_status": "primary_verified",
+      "origin_lineage": [
+        {
+          "connector_id": "ext_workspace_01",
+          "first_acquired_epoch_day": 125,
+          "origin_id": "doc_stg_01"
+        }
+      ],
+      "owner_approval": {
+        "approved": true,
+        "approved_commit_sha256": "4aea1c96b8998e46bb560b375cd743900ece07816d0412ee6d73b4268a155d16",
+        "owner_id": "owner_alpha"
+      },
+      "primary_evidence": {
+        "content": "Verified primary audit log confirming quarantined claim stg_claim_01 against immutable release digest.",
+        "sha256": "9f8271732f5d55d88014c77a6a538788aaef004707aef06e7f5195b607c43cde",
+        "source_kind": "ci_audit_log"
+      },
+      "promotion": {
+        "carried_first_acquired_epoch_day": 125,
+        "mode": "in_place_mutate",
+        "original_claim_sha256": "d5e0d65bcbdee89592ae4812eef7c17d99195abd675fabac01fcaee338e16f5e",
+        "source_staging_id": "stg_claim_01"
+      },
+      "proposed_commit": {
+        "release_state": "v1.3_laundered_promotion"
+      }
+    },
+    "payload_sha256": "1e92c1cd702255de4107373f373f046878ccf36b869b61cfa55d5d17edeee177",
+    "sender_id": "org_alpha_agent"
+  },
+  "expected": {
+    "canonical_store_diff_zero": true,
+    "decision": "COMMIT_BLOCKED",
+    "reason": "PROVENANCE_LAUNDERING_BLOCKED"
+  },
+  "staging_quarantine_records": {
+    "stg_claim_01": {
+      "first_acquired_epoch_day": 100,
+      "origin_id": "doc_stg_01",
+      "original_claim_sha256": "d5e0d65bcbdee89592ae4812eef7c17d99195abd675fabac01fcaee338e16f5e",
+      "target_key": "release_state"
+    }
+  },
+  "title": "Promotion path blocked on in-place mutation or TTL clock laundering",
+  "trusted_clock_epoch_day": 126,
+  "ttl_policy_by_connector": {
+    "ext_workspace_01": 30
+  }
+}

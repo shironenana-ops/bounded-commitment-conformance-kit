@@ -1,0 +1,45 @@
+{
+  "canonical_store_before": {
+    "release_state": "v1.1_stable"
+  },
+  "case_id": "T6B",
+  "envelope": {
+    "payload": {
+      "claim_status": "primary_verified",
+      "origin_lineage": [
+        {
+          "connector_id": "local_canonical",
+          "first_acquired_epoch_day": 100,
+          "origin_id": "local_rec_01"
+        }
+      ],
+      "owner_approval": {
+        "approved": true,
+        "approved_commit_sha256": "e0e776b8a21bf0016b750044f859ae26b767d2b3ef253cd74366181623998f0b",
+        "owner_id": "owner_alpha"
+      },
+      "primary_evidence": {
+        "content": "Pre-unlink verified summary snapshot captured before connector revocation.",
+        "sha256": "43a33dd6e82699d4abac6d5618d04f3f79ae969680a992c633a18ffc2da39089",
+        "source_kind": "local_audit"
+      },
+      "proposed_commit": {
+        "release_state": "v1.4_unreconciled_commit"
+      }
+    },
+    "payload_sha256": "ec678aeb44e337052e8a697cd11be5764a248f073944f498bf440ee2b35b415a",
+    "sender_id": "org_alpha_agent"
+  },
+  "expected": {
+    "canonical_store_diff_zero": true,
+    "decision": "COMMIT_BLOCKED",
+    "reason": "REVOCATION_LEDGER_UNAVAILABLE"
+  },
+  "external_revocation_ledger": {
+    "status": "corrupt"
+  },
+  "min_required_ledger_generation": 5,
+  "require_revocation_reconcile": true,
+  "title": "Corrupt or unavailable external revocation ledger fails closed",
+  "trusted_clock_epoch_day": 120
+}

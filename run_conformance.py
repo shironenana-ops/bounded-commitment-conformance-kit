@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""1-Command Runner for Bounded Commitment Conformance Kit v0.1.
+"""1-Command Runner for Bounded Commitment Conformance Kit v0.2.
 
 Usage:
     python run_conformance.py
@@ -21,7 +21,7 @@ from bcck_core import canonical_json_bytes, run_suite, sha256_bytes, stdlib_dige
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Run Bounded Commitment Conformance Kit v0.1 (T1-T4)."
+        description="Run Bounded Commitment Conformance Kit v0.2 (T1-T6B)."
     )
     parser.add_argument(
         "--fixtures",

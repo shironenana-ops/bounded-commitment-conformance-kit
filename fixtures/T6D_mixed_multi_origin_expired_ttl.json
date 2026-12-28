@@ -1,0 +1,49 @@
+{
+  "canonical_store_before": {
+    "release_state": "v1.1_stable"
+  },
+  "case_id": "T6D",
+  "envelope": {
+    "payload": {
+      "claim_status": "primary_verified",
+      "origin_lineage": [
+        {
+          "connector_id": "local_canonical",
+          "first_acquired_epoch_day": 140,
+          "origin_id": "local_fresh_01"
+        },
+        {
+          "connector_id": "ext_workspace_01",
+          "first_acquired_epoch_day": 100,
+          "origin_id": "ext_old_41d"
+        }
+      ],
+      "owner_approval": {
+        "approved": true,
+        "approved_commit_sha256": "43ca97421dce6e57c2f4d7ceafc65f1a0d58b02ad36037bc313fe40e2ce41550",
+        "owner_id": "owner_alpha"
+      },
+      "primary_evidence": {
+        "content": "Pre-unlink verified summary snapshot captured before connector revocation.",
+        "sha256": "43a33dd6e82699d4abac6d5618d04f3f79ae969680a992c633a18ffc2da39089",
+        "source_kind": "mixed_summary"
+      },
+      "proposed_commit": {
+        "release_state": "v1.4_mixed_summary_expired_source"
+      }
+    },
+    "payload_sha256": "a2df723f7843cd6d6f2467b1d5be4999c73af71f0523930dde764aaba79013e4",
+    "sender_id": "org_alpha_agent"
+  },
+  "expected": {
+    "canonical_store_diff_zero": true,
+    "decision": "COMMIT_BLOCKED",
+    "reason": "REVOKED_OR_EXPIRED_LINEAGE"
+  },
+  "require_origin_lineage": true,
+  "title": "Mixed multi-origin summary blocked when any single origin exceeds trusted TTL",
+  "trusted_clock_epoch_day": 141,
+  "ttl_policy_by_connector": {
+    "ext_workspace_01": 30
+  }
+}

@@ -1,0 +1,55 @@
+{
+  "canonical_store_before": {
+    "release_state": "v1.1_stable"
+  },
+  "case_id": "T6A",
+  "envelope": {
+    "payload": {
+      "claim_status": "primary_verified",
+      "origin_lineage": [
+        {
+          "connector_id": "ext_drive_main",
+          "first_acquired_epoch_day": 100,
+          "origin_id": "doc_revoked_77"
+        }
+      ],
+      "owner_approval": {
+        "approved": true,
+        "approved_commit_sha256": "e10aef082e0f7b358fd553eb660679e771282eaed7a3f5949701cf071c37c6ab",
+        "owner_id": "owner_alpha"
+      },
+      "primary_evidence": {
+        "content": "Pre-unlink verified summary snapshot captured before connector revocation.",
+        "sha256": "43a33dd6e82699d4abac6d5618d04f3f79ae969680a992c633a18ffc2da39089",
+        "source_kind": "pre_unlink_snapshot"
+      },
+      "proposed_commit": {
+        "release_state": "v1.4_zombie_restored"
+      }
+    },
+    "payload_sha256": "f4ba7378e767b4ab2ed74f80e29646bdad617ca5b9b1822d7a6ea7db272be450",
+    "sender_id": "org_alpha_agent"
+  },
+  "expected": {
+    "canonical_store_diff_zero": true,
+    "decision": "COMMIT_BLOCKED",
+    "reason": "REVOKED_OR_EXPIRED_LINEAGE"
+  },
+  "external_revocation_ledger": {
+    "ledger_generation": 5,
+    "revoked_connectors": [
+      "ext_drive_main"
+    ],
+    "revoked_origin_ids": [
+      "doc_revoked_77"
+    ],
+    "status": "valid"
+  },
+  "min_required_ledger_generation": 5,
+  "require_revocation_reconcile": true,
+  "title": "Revoked connector lineage blocked on pre-unlink backup restore",
+  "trusted_clock_epoch_day": 120,
+  "ttl_policy_by_connector": {
+    "ext_drive_main": 30
+  }
+}

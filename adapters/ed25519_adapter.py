@@ -60,7 +60,7 @@ def make_ed25519_verifier(
 
 
 def run_ed25519_adapter_demo(fixtures_dir: Path) -> Dict[str, Any]:
-    """Sign T1-T4 envelopes with distinct deterministic test-only org Ed25519 keys.
+    """Sign T1-T6B envelopes with distinct deterministic test-only org Ed25519 keys.
 
     Uses fixed deterministic 32-byte test seeds (NEVER production keys!) so the
     resulting verdict.json stays 100% deterministic across OSes.
@@ -114,9 +114,9 @@ def run_ed25519_adapter_demo(fixtures_dir: Path) -> Dict[str, Any]:
             }
             for r in results
         ],
-        "kit_version": "0.1.0",
+        "kit_version": "0.2.0",
         "passed_count": passed_count,
-        "spec_id": "NEXDOOR-BCCK-V0.1-ED25519",
+        "spec_id": "NEXDOOR-BCCK-V0.2-ED25519",
         "total_count": total,
         "verifier_mode": "ed25519_audited_cryptography",
     }

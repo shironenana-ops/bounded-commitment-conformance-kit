@@ -23,13 +23,20 @@ jobs:
         run: |
           import hashlib, subprocess, sys
           from pathlib import Path
-          expected = "294af90c4c63998d99d4138a2b0ca9a70c7f415714bf2ce906bdeff77fe260e3"
+          expected = "5b9ee7c310fdf9158a07f1e6f646949a1eed3c33faa5ab973229833325baabb8"
           r = subprocess.run([sys.executable, "run_conformance.py", "--mode", "stdlib", "--out", "out"], check=True)
           actual = hashlib.sha256(Path("out/verdict.json").read_bytes()).hexdigest()
-          print("ACTUAL_VERDICT_SHA256:", actual)
+          print("ACTUAL_STDLIB_VERDICT_SHA256:", actual)
           assert actual == expected, f"SHA mismatch: {actual} != {expected}"
-      - name: Verify optional Layer-2 Ed25519 adapter
+      - name: Verify optional Layer-2 Ed25519 adapter and assert cross-OS SHA-256
+        shell: python
         run: |
-          pip install cryptography
-          python run_conformance.py --mode ed25519 --out out_ed25519
-          python -m unittest discover -s tests -v
+          import hashlib, subprocess, sys
+          from pathlib import Path
+          subprocess.run([sys.executable, "-m", "pip", "install", "cryptography"], check=True)
+          expected = "12dddb24dc548e8b80e11096c3a18c23fe7c5adf9fa84cca4b369c10abcee95e"
+          subprocess.run([sys.executable, "run_conformance.py", "--mode", "ed25519", "--out", "out_ed25519"], check=True)
+          actual = hashlib.sha256(Path("out_ed25519/verdict.json").read_bytes()).hexdigest()
+          print("ACTUAL_ED25519_VERDICT_SHA256:", actual)
+          assert actual == expected, f"Ed25519 SHA mismatch: {actual} != {expected}"
+          subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", "tests", "-v"], check=True)

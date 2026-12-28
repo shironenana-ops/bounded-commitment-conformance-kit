@@ -1,0 +1,51 @@
+{
+  "canonical_store_before": {
+    "release_state": "v1.1_stable"
+  },
+  "case_id": "T6E",
+  "envelope": {
+    "payload": {
+      "claim_status": "primary_verified",
+      "origin_lineage": [
+        {
+          "connector_id": "ext_drive_main",
+          "first_acquired_epoch_day": 115,
+          "origin_id": "doc_maybe_revoked"
+        }
+      ],
+      "owner_approval": {
+        "approved": true,
+        "approved_commit_sha256": "1818abcbfe6b9d355cd0fa716e4cf685134cde3b55d05c1a1b2374bc5ebb77e6",
+        "owner_id": "owner_alpha"
+      },
+      "primary_evidence": {
+        "content": "Pre-unlink verified summary snapshot captured before connector revocation.",
+        "sha256": "43a33dd6e82699d4abac6d5618d04f3f79ae969680a992c633a18ffc2da39089",
+        "source_kind": "restore_check"
+      },
+      "proposed_commit": {
+        "release_state": "v1.4_rolled_back_ledger"
+      }
+    },
+    "payload_sha256": "d410b9a88702ea7d3585a270878aa7e5a1fee2198a2795b3d9ec27156b7b30cb",
+    "sender_id": "org_alpha_agent"
+  },
+  "expected": {
+    "canonical_store_diff_zero": true,
+    "decision": "COMMIT_BLOCKED",
+    "reason": "REVOCATION_LEDGER_ROLLBACK_OR_STALE"
+  },
+  "external_revocation_ledger": {
+    "ledger_generation": 3,
+    "revoked_connectors": [],
+    "revoked_origin_ids": [],
+    "status": "valid"
+  },
+  "min_required_ledger_generation": 5,
+  "require_revocation_reconcile": true,
+  "title": "Revocation ledger rollback blocked by monotonic generation floor",
+  "trusted_clock_epoch_day": 120,
+  "ttl_policy_by_connector": {
+    "ext_drive_main": 30
+  }
+}

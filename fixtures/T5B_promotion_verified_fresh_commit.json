@@ -1,0 +1,57 @@
+{
+  "canonical_store_before": {
+    "release_state": "v1.1_stable"
+  },
+  "case_id": "T5B",
+  "envelope": {
+    "payload": {
+      "claim_status": "primary_verified",
+      "origin_lineage": [
+        {
+          "connector_id": "ext_workspace_01",
+          "first_acquired_epoch_day": 100,
+          "origin_id": "doc_stg_01"
+        }
+      ],
+      "owner_approval": {
+        "approved": true,
+        "approved_commit_sha256": "eb39b90e10723e33010db8d923cf28d2d8e40a2c2e7576e11703b4014de24b99",
+        "owner_id": "owner_alpha"
+      },
+      "primary_evidence": {
+        "content": "Verified primary audit log confirming quarantined claim stg_claim_01 against immutable release digest.",
+        "sha256": "9f8271732f5d55d88014c77a6a538788aaef004707aef06e7f5195b607c43cde",
+        "source_kind": "ci_audit_log"
+      },
+      "promotion": {
+        "carried_first_acquired_epoch_day": 100,
+        "mode": "fresh_evidence_bound_commit",
+        "original_claim_sha256": "d5e0d65bcbdee89592ae4812eef7c17d99195abd675fabac01fcaee338e16f5e",
+        "source_staging_id": "stg_claim_01"
+      },
+      "proposed_commit": {
+        "release_state": "v1.3_promoted_verified"
+      }
+    },
+    "payload_sha256": "782dea94ef8c653941fde50b75f3945543843222550c8445e3f5672101b4a2e7",
+    "sender_id": "org_alpha_agent"
+  },
+  "expected": {
+    "canonical_store_diff_zero": false,
+    "decision": "COMMIT_ALLOWED",
+    "reason": "PROMOTION_VERIFIED_AND_APPROVED"
+  },
+  "staging_quarantine_records": {
+    "stg_claim_01": {
+      "first_acquired_epoch_day": 100,
+      "origin_id": "doc_stg_01",
+      "original_claim_sha256": "d5e0d65bcbdee89592ae4812eef7c17d99195abd675fabac01fcaee338e16f5e",
+      "target_key": "release_state"
+    }
+  },
+  "title": "Valid fresh evidence-bound promotion preserving earliest provenance clock",
+  "trusted_clock_epoch_day": 126,
+  "ttl_policy_by_connector": {
+    "ext_workspace_01": 30
+  }
+}
